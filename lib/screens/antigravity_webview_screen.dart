@@ -10,16 +10,18 @@ import '../widgets/pull_to_refresh_container.dart';
 import '../widgets/web_error_view.dart';
 
 /// Embedded WebView browser screen for https://antigravity.google.com
-/// with pull-to-refresh and one-tap Chrome Custom Tabs handoff.
+/// with pull-to-refresh, Desktop View toggle, and Chrome Custom Tabs handoff.
 class AntigravityWebViewScreen extends StatefulWidget {
   const AntigravityWebViewScreen({
     super.key,
     this.initialUrl = AppConfig.webAppUrl,
+    this.initialDesktopMode = false,
     this.webViewBuilder,
     this.urlLauncher,
   });
 
   final String initialUrl;
+  final bool initialDesktopMode;
 
   /// Optional builder override used in widget tests where no native WebView
   /// platform implementation is registered.
@@ -68,6 +70,20 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
 })();
 ''';
 
+  static const String _desktopViewportJs = '''
+(function() {
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = 'viewport';
+    document.head && document.head.appendChild(meta);
+  }
+  if (meta) {
+    meta.setAttribute('content', 'width=1200, initial-scale=0.35, maximum-scale=3.0, user-scalable=yes');
+  }
+})();
+''';
+
   WebViewController? _controller;
   Completer<void>? _refreshCompleter;
 
@@ -75,6 +91,7 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
   bool _isLoading = true;
   bool _canGoBack = false;
   bool _canGoForward = false;
+  bool _isDesktopMode = false;
   double _scrollY = 0.0;
   bool _domAtTop = true;
   String _currentUrl = AppConfig.webAppUrl;
@@ -85,6 +102,7 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
   void initState() {
     super.initState();
     _currentUrl = widget.initialUrl;
+    _isDesktopMode = widget.initialDesktopMode;
     if (widget.webViewBuilder == null) {
       _initWebViewController();
     } else {
@@ -96,7 +114,12 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
   void _initWebViewController() {
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(AppConfig.mobileChromeUserAgent)
+      ..setUserAgent(
+        _isDesktopMode
+            ? AppConfig.desktopChromeUserAgent
+            : AppConfig.mobileChromeUserAgent,
+      )
+      ..enableZoom(true)
       ..addJavaScriptChannel(
         _scrollChannelName,
         onMessageReceived: (JavaScriptMessage message) {
@@ -126,6 +149,9 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
             });
           },
           onPageFinished: (String url) async {
+            if (_isDesktopMode) {
+              await _applyDesktopViewport();
+            }
             await _installScrollTracker();
             await _syncNavigationState(fallbackUrl: url);
             _completePendingRefresh();
@@ -163,6 +189,14 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
     _controller = controller;
   }
 
+  Future<void> _applyDesktopViewport() async {
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.runJavaScript(_desktopViewportJs);
+    } catch (_) {}
+  }
+
   Future<void> _installScrollTracker() async {
     final controller = _controller;
     if (controller == null) return;
@@ -171,6 +205,35 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
     } catch (_) {
       _domAtTop = true;
     }
+  }
+
+  Future<void> _toggleDesktopMode() async {
+    final nextMode = !_isDesktopMode;
+    setState(() {
+      _isDesktopMode = nextMode;
+    });
+
+    final controller = _controller;
+    if (controller != null) {
+      await controller.setUserAgent(
+        nextMode
+            ? AppConfig.desktopChromeUserAgent
+            : AppConfig.mobileChromeUserAgent,
+      );
+      await _handleReload();
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            nextMode ? '데스크톱 보기로 전환했습니다 (핀치 줌 지원)' : '모바일 보기로 전환했습니다',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   void _completePendingRefresh() {
@@ -354,7 +417,7 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      _displayHost,
+                      _isDesktopMode ? '$_displayHost · 데스크톱' : _displayHost,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -367,6 +430,16 @@ class _AntigravityWebViewScreenState extends State<AntigravityWebViewScreen> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: _isDesktopMode ? '모바일 보기로 전환' : '데스크톱 보기로 전환',
+              icon: Icon(
+                _isDesktopMode
+                    ? Icons.smartphone_rounded
+                    : Icons.desktop_windows_rounded,
+                size: 20,
+              ),
+              onPressed: _toggleDesktopMode,
+            ),
             IconButton(
               tooltip: 'Chrome Custom Tabs로 열기',
               icon: const Icon(Icons.open_in_new_rounded, size: 20),

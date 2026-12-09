@@ -14,7 +14,7 @@ typedef AntigravityUrlLauncher = Future<bool> Function(
 /// On app startup it automatically launches https://antigravity.google.com
 /// inside Chrome Custom Tabs (or SFSafariViewController on iOS) so Google
 /// sign-in, passkeys, and pull-to-refresh work natively. Users can also
-/// re-open the web app or switch to the embedded WebView mode from here.
+/// re-open the web app or switch to the embedded WebView (desktop/mobile) mode.
 class AntigravityHomeScreen extends StatefulWidget {
   const AntigravityHomeScreen({
     super.key,
@@ -107,10 +107,11 @@ class _AntigravityHomeScreenState extends State<AntigravityHomeScreen> {
     }
   }
 
-  void _openEmbeddedWebView() {
+  void _openEmbeddedWebView({required bool desktopMode}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => AntigravityWebViewScreen(
+          initialDesktopMode: desktopMode,
           webViewBuilder: widget.webViewBuilder,
           urlLauncher: widget.urlLauncher,
         ),
@@ -194,21 +195,33 @@ class _AntigravityHomeScreenState extends State<AntigravityHomeScreen> {
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: _openEmbeddedWebView,
+                    onPressed: () => _openEmbeddedWebView(desktopMode: true),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    icon: const Icon(Icons.desktop_windows_rounded),
+                    label: const Text('내장 WebView (데스크톱 모드)'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => _openEmbeddedWebView(desktopMode: false),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
                     ),
                     icon: const Icon(Icons.web_asset_rounded),
-                    label: const Text('내장 WebView 모드로 열기'),
+                    label: const Text('내장 WebView (모바일 모드)'),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
                   Row(
                     children: [
                       Expanded(
                         child: TextButton.icon(
                           onPressed: () =>
                               _openExternalBrowser(AppConfig.webAppUri),
-                          icon: const Icon(Icons.open_in_browser_rounded, size: 18),
+                          icon: const Icon(
+                            Icons.open_in_browser_rounded,
+                            size: 18,
+                          ),
                           label: const Text('외부 브라우저'),
                         ),
                       ),
@@ -221,14 +234,16 @@ class _AntigravityHomeScreenState extends State<AntigravityHomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                        color: colorScheme.outlineVariant.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                     ),
                     child: Row(
@@ -242,7 +257,7 @@ class _AntigravityHomeScreenState extends State<AntigravityHomeScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Google 계정 로그인과 패스키, 당겨서 새로고침이 안정적으로 동작하도록 기본 실행 시 Chrome Custom Tabs로 열립니다.',
+                            'PC 화면(New Conversation·프로젝트 선택 바)으로 보려면 Chrome Custom Tabs 우측 상단 ⋮ → "데스크톱 사이트"를 체크하거나, 내장 WebView 데스크톱 모드를 이용해 보세요.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                               height: 1.45,

@@ -13,6 +13,7 @@ void main() {
     expect(AppConfig.webAppUrl, 'https://antigravity.google.com');
     expect(AppConfig.webAppUri.scheme, 'https');
     expect(AppConfig.webAppUri.host, 'antigravity.google.com');
+    expect(AppConfig.desktopChromeUserAgent, contains('Windows NT'));
   });
 
   testWidgets('AntigravityApp auto-launches web app in Chrome Custom Tabs', (
@@ -36,10 +37,11 @@ void main() {
     expect(launched.first.$2, LaunchMode.inAppBrowserView);
     expect(find.text('Antigravity'), findsOneWidget);
     expect(find.text('Antigravity 웹앱 열기'), findsOneWidget);
-    expect(find.text('내장 WebView 모드로 열기'), findsOneWidget);
+    expect(find.text('내장 WebView (데스크톱 모드)'), findsOneWidget);
+    expect(find.text('내장 WebView (모바일 모드)'), findsOneWidget);
   });
 
-  testWidgets('Embedded WebView mode opens with pull-to-refresh and toolbar', (
+  testWidgets('Embedded WebView Desktop mode toggles cleanly', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -50,13 +52,18 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('내장 WebView 모드로 열기'));
+    await tester.tap(find.text('내장 WebView (데스크톱 모드)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Mock WebView'), findsOneWidget);
+    expect(find.text('antigravity.google.com · 데스크톱'), findsOneWidget);
     expect(find.byType(PullToRefreshContainer), findsOneWidget);
     expect(find.byType(BrowserBottomBar), findsOneWidget);
-    expect(find.byTooltip('Chrome Custom Tabs로 열기'), findsAtLeastNWidgets(1));
+
+    await tester.tap(find.byTooltip('모바일 보기로 전환'));
+    await tester.pumpAndSettle();
+    expect(find.text('antigravity.google.com'), findsOneWidget);
+    expect(find.byTooltip('데스크톱 보기로 전환'), findsOneWidget);
   });
 
   testWidgets('PullToRefreshContainer triggers refresh when pulled from top', (
